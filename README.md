@@ -63,8 +63,8 @@ Xflasher 是一个从零写的 Minecraft Java 版启动器。它不是把网页�
 
 到 [Releases](../../releases) 下载：
 
-- `Xflasher-Setup-1.0.1.exe` —— 安装版，带开始菜单与桌面快捷方式
-- `Xflasher-portable-1.0.1.zip` —— 免安装，解压双击 `Xflasher.exe`
+- `Xflasher-Setup-1.0.2.exe` —— 安装版，带开始菜单与桌面快捷方式
+- `Xflasher-portable-1.0.2.zip` —— 免安装，解压双击 `Xflasher.exe`
 
 数据目录：`%APPDATA%\.xflasher`（游戏、Java、模组、日志、配置都在这里，卸载不删档）
 

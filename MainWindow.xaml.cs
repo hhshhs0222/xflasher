@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
@@ -187,6 +187,8 @@ public partial class MainWindow : Window
     {
         _installed = _versions.ScanInstalled();
         var ids = _installed.Select(v => v.Id).ToList();
+        InstalledVersionsList.ItemsSource = null;
+        InstalledVersionsList.ItemsSource = _installed;
 
         var keep = HomeVersionCombo.SelectedItem as string;
         HomeVersionCombo.ItemsSource = ids;
@@ -220,6 +222,25 @@ public partial class MainWindow : Window
     }
 
     private void HomeVersionCombo_SelectionChanged(object sender, SelectionChangedEventArgs e) => UpdateHomeVersionInfo();
+
+    private void BtnPickVersion_Click(object sender, RoutedEventArgs e)
+    {
+        if (HomeVersionCombo.Items.Count == 0)
+        {
+            NavVersions.IsChecked = true;
+            return;
+        }
+        HomeVersionCombo.IsDropDownOpen = true;
+    }
+
+    private void InstalledList_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (InstalledVersionsList.SelectedItem is InstalledVersion v)
+        {
+            if (HomeVersionCombo.ItemsSource is List<string> ids && ids.Contains(v.Id))
+                HomeVersionCombo.SelectedItem = v.Id;
+        }
+    }
 
     private void UpdateHomeVersionInfo()
     {
@@ -431,7 +452,9 @@ public partial class MainWindow : Window
     private void RefreshModsLocal()
     {
         if (ModsVersionCombo.SelectedItem is not string id) { ModsLocalList.ItemsSource = null; return; }
-        ModsLocalList.ItemsSource = _mods.List(id);
+        var list = _mods.List(id);
+        ModsLocalList.ItemsSource = list;
+        ModsCountHint.Text = list.Count == 0 ? "空" : $"{list.Count} 个";
     }
 
     private void BtnImportMod_Click(object sender, RoutedEventArgs e)
@@ -542,7 +565,8 @@ public partial class MainWindow : Window
     private void ServerCopy_Click(object sender, RoutedEventArgs e)
     {
         if ((sender as Button)?.Tag is not ServerEntry s) return;
-        Clipboard.SetText(s.Address);
+        try { Clipboard.SetText(s.Address); }
+        catch (Exception ex) { Log.Write("UI", "复制失败: " + ex.Message); }
     }
 
     private void ServerDelete_Click(object sender, RoutedEventArgs e)
@@ -645,8 +669,22 @@ public partial class MainWindow : Window
     private void UpdateAccountChip()
     {
         var a = _data.Current;
-        AccountChip.Text = a == null ? "未登录" : $"{a.TypeText} · {a.Name}";
+        var text = a == null ? "未登录" : $"{a.TypeText} · {a.Name}";
+        AccountChip.Text = text;
+        SidebarAccName.Text = a?.Name ?? _data.Settings.PlayerName ?? "Player";
+        SidebarAccType.Text = a == null ? "离线登录" : a.TypeText;
         AccOfflineName.Text = a?.Name ?? _data.Settings.PlayerName;
+        GreetingText.Text = $"{GreetWord()}，{SidebarAccName.Text}";
+    }
+
+    private static string GreetWord()
+    {
+        var h = DateTime.Now.Hour;
+        if (h < 5) return "夜深了";
+        if (h < 11) return "早上好";
+        if (h < 13) return "中午好";
+        if (h < 18) return "下午好";
+        return "晚上好";
     }
 
     private void RefreshAccounts()
@@ -687,7 +725,13 @@ public partial class MainWindow : Window
         {
             var session = await auth.StartMicrosoftAsync();
             DevCodeText.Text = session.UserCode;
-            MsStatus.Text = $"打开 {session.VerificationUri} ，输入上面的代码，然后回来等自动完成。";
+            DevCodeBox.Visibility = Visibility.Visible;
+            MsStatus.Text = $"浏览器会打开微软登录页；把上面的代码填进去（已自动带上），登录完这边会自动继续。";
+            try
+            {
+                Process.Start(new ProcessStartInfo(session.VerificationUriComplete) { UseShellExecute = true });
+            }
+            catch (Exception ex) { Log.Write("AUTH", "打开浏览器失败: " + ex.Message); }
 
             _msCts = new CancellationTokenSource(TimeSpan.FromMinutes(16));
             BtnMsLogin.IsEnabled = true;
@@ -702,6 +746,7 @@ public partial class MainWindow : Window
             UpdateAccountChip();
             MsStatus.Text = $"登录成功：{acc.Name}";
             DevCodeText.Text = "";
+            DevCodeBox.Visibility = Visibility.Collapsed;
         }
         catch (OperationCanceledException)
         {

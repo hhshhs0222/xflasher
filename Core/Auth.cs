@@ -1,4 +1,4 @@
-using System.Net.Http.Headers;
+﻿using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -40,6 +40,7 @@ public class DeviceCodeSession
     public string DeviceCode { get; set; }
     public string UserCode { get; set; }
     public string VerificationUri { get; set; }
+    public string VerificationUriComplete { get; set; }
     public int Interval { get; set; } = 5;
     public DateTime Expires { get; set; }
 }
@@ -62,17 +63,24 @@ public class AuthService
             "https://login.microsoftonline.com/consumers/oauth2/v2.0/devicecode",
             new FormUrlEncodedContent(body));
         var text = await resp.Content.ReadAsStringAsync();
-        resp.EnsureSuccessStatusCode();
+        if (!resp.IsSuccessStatusCode)
+            throw new Exception("申请设备码被拒绝（HTTP " + (int)resp.StatusCode + "）：" + Trim(text));
+
         using var doc = JsonDocument.Parse(text);
         var r = doc.RootElement;
-        return new DeviceCodeSession
+        var session = new DeviceCodeSession
         {
             DeviceCode = r.GetProperty("device_code").GetString(),
             UserCode = r.GetProperty("user_code").GetString(),
-            VerificationUri = r.TryGetProperty("verification_uri", out var v) ? v.GetString() : "https://microsoft.com/link",
+            VerificationUri = r.TryGetProperty("verification_uri", out var v) ? v.GetString() : "https://www.microsoft.com/link",
+            VerificationUriComplete = r.TryGetProperty("verification_uri_complete", out var vc) ? vc.GetString() : null,
             Interval = r.TryGetProperty("interval", out var i) ? i.GetInt32() : 5,
-            Expires = DateTime.Now.AddMinutes(15)
+            Expires = DateTime.Now.AddSeconds(r.TryGetProperty("expires_in", out var ex) ? ex.GetInt32() : 900)
         };
+        if (string.IsNullOrEmpty(session.VerificationUriComplete))
+            session.VerificationUriComplete = session.VerificationUri;
+        session.Interval = Math.Clamp(session.Interval, 2, 15);
+        return session;
     }
 
     /// <summary>轮询直到用户在网页上完成登录。取消即停止。</summary>
@@ -85,28 +93,30 @@ public class AuthService
             ["device_code"] = session.DeviceCode
         };
 
+        var interval = session.Interval;
         while (DateTime.Now < session.Expires)
         {
             ct.ThrowIfCancellationRequested();
-            await Task.Delay(TimeSpan.FromSeconds(Math.Max(2, session.Interval)), ct);
+            await Task.Delay(TimeSpan.FromSeconds(interval), ct);
             using var resp = await Http.C.PostAsync(
                 "https://login.microsoftonline.com/consumers/oauth2/v2.0/token",
                 new FormUrlEncodedContent(body), ct);
             var text = await resp.Content.ReadAsStringAsync(ct);
             if (!resp.IsSuccessStatusCode)
             {
-                if (text.Contains("authorization_pending")) { status?.Invoke("等待在网页上确认…"); continue; }
-                if (text.Contains("slow_down")) { await Task.Delay(3000, ct); continue; }
+                if (text.Contains("authorization_pending")) { status?.Invoke("等待你在网页上确认…"); continue; }
+                if (text.Contains("slow_down")) { interval += 3; status?.Invoke("微软请求降速，等一会儿…"); continue; }
                 if (text.Contains("expired_token")) throw new Exception("设备码已过期，请重新获取");
-                if (text.Contains("authorization_declined")) throw new Exception("登录被拒绝");
-                throw new Exception("登录失败：" + Trim(text));
+                if (text.Contains("authorization_declined")) throw new Exception("登录被拒绝（你在页面上点了拒绝）");
+                if (text.Contains("bad_verification_code")) throw new Exception("设备码无效，请重新获取");
+                throw new Exception("换取令牌失败：" + Trim(text));
             }
 
             using var doc = JsonDocument.Parse(text);
             var msToken = doc.RootElement.GetProperty("access_token").GetString();
             var refresh = doc.RootElement.TryGetProperty("refresh_token", out var rf) ? rf.GetString() : null;
 
-            status?.Invoke("正在换取 Xbox 令牌…");
+            status?.Invoke("微软账号验证通过，正在换取 Xbox 令牌…");
             var xbl = await XblAsync(msToken);
             status?.Invoke("正在换取 XSTS 令牌…");
             var xsts = await XstsAsync(xbl.Token);
@@ -142,7 +152,7 @@ public class AuthService
         req.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
         using var resp = await Http.C.SendAsync(req);
         var text = await resp.Content.ReadAsStringAsync();
-        if (!resp.IsSuccessStatusCode) throw new Exception("Xbox Live 认证失败：" + Trim(text));
+        if (!resp.IsSuccessStatusCode) throw new Exception("Xbox Live 认证失败（HTTP " + (int)resp.StatusCode + "）：" + Trim(text));
         using var doc = JsonDocument.Parse(text);
         var token = doc.RootElement.GetProperty("Token").GetString();
         var uhs = doc.RootElement.GetProperty("DisplayClaims").GetProperty("xui")[0].GetProperty("uhs").GetString();
@@ -164,9 +174,10 @@ public class AuthService
         var text = await resp.Content.ReadAsStringAsync();
         if (!resp.IsSuccessStatusCode)
         {
-            if (text.Contains("2148916233")) throw new Exception("该微软账号还没有 Xbox 档案，请先登录 xbox.com 创建");
-            if (text.Contains("2148916238")) throw new Exception("未成年账号需要家长同意才能登录 Xbox");
-            throw new Exception("XSTS 认证失败：" + Trim(text));
+            if (text.Contains("2148916233")) throw new Exception("这个微软账号还没有 Xbox 档案：先用它登录一次 xbox.com 创建档案，再回来登录");
+            if (text.Contains("2148916238")) throw new Exception("这是未成年账号，需要家长在微软家庭组里同意后才能登录 Xbox");
+            if (text.Contains("2148916235")) throw new Exception("这个账号所在地区不支持 Xbox Live，换个账号试试");
+            throw new Exception("XSTS 认证失败（HTTP " + (int)resp.StatusCode + "）：" + Trim(text));
         }
         using var doc = JsonDocument.Parse(text);
         var token = doc.RootElement.GetProperty("Token").GetString();
@@ -181,7 +192,7 @@ public class AuthService
         var payload = new { identityToken = $"XBL3.0 x={uhs};{xstsToken}" };
         using var resp = await Http.C.PostAsync("https://api.minecraftservices.com/authentication/login_with_xbox", JsonBody(payload));
         var text = await resp.Content.ReadAsStringAsync();
-        if (!resp.IsSuccessStatusCode) throw new Exception("Minecraft 登录失败：" + Trim(text));
+        if (!resp.IsSuccessStatusCode) throw new Exception("登录 Minecraft 服务失败（HTTP " + (int)resp.StatusCode + "）：" + Trim(text));
         using var doc = JsonDocument.Parse(text);
         return doc.RootElement.GetProperty("access_token").GetString();
     }
@@ -193,7 +204,7 @@ public class AuthService
         using var resp = await Http.C.SendAsync(req);
         var text = await resp.Content.ReadAsStringAsync();
         if (resp.StatusCode == System.Net.HttpStatusCode.NotFound)
-            throw new Exception("这个微软账号没有购买 Minecraft: Java Edition");
+            throw new Exception("这个微软账号没有购买 Minecraft: Java Edition（或还没创建角色名）");
         if (!resp.IsSuccessStatusCode) throw new Exception("读取玩家档案失败：" + Trim(text));
         using var doc = JsonDocument.Parse(text);
         return (doc.RootElement.GetProperty("id").GetString(), doc.RootElement.GetProperty("name").GetString());

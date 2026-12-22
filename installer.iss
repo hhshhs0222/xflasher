@@ -1,5 +1,5 @@
 ﻿#define MyAppName "Xflasher"
-#define MyAppVersion "1.0.1"
+#define MyAppVersion "1.0.2"
 #define MyAppPublisher "MOUSTACHE Studios"
 #define MyAppURL "https://github.com/hhshhs0222/Xflasher"
 #define MyAppExeName "Xflasher.exe"
