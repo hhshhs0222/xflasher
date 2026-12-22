@@ -145,6 +145,7 @@ public class JavaManager
         Directory.CreateDirectory(baseDir);
 
         int idx = 0, total = manifest.Files.Count;
+        var pending = new List<Task<DownloadItem>>();
         foreach (var kv in manifest.Files)
         {
             var rel = kv.Key.Replace('/', Path.DirectorySeparatorChar);
@@ -160,13 +161,17 @@ public class JavaManager
             if (meta.Type != "file" || meta.Downloads?.Raw == null) continue;
 
             status?.Invoke($"Java {major}：{idx}/{total} {Path.GetFileName(rel)}");
-            queue.Enqueue($"Java {major} · {Path.GetFileName(rel)}", meta.Downloads.Raw.Url, dest,
-                meta.Downloads.Raw.Sha1, meta.Downloads.Raw.Size);
+            pending.Add(queue.EnqueueAsync($"Java {major} · {Path.GetFileName(rel)}",
+                meta.Downloads.Raw.Url, dest, meta.Downloads.Raw.Sha1, meta.Downloads.Raw.Size));
         }
+
+        // 等所有文件真落盘再返回，否则 java.exe 只是个壳，跑起来会没有 JVM
+        await Task.WhenAll(pending);
+        var failed = pending.Count(t => t.Result.State == DownloadState.Failed);
+        if (failed > 0) throw new InvalidOperationException($"Java {major} 有 {failed} 个文件下载失败");
 
         var javaw = Path.Combine(baseDir, "bin", "javaw.exe");
         var java = Path.Combine(baseDir, "bin", "java.exe");
-        for (int i = 0; i < 360 && !File.Exists(java); i++) await Task.Delay(500);
         if (!File.Exists(java)) throw new InvalidOperationException("Java 解包未完成或下载失败");
 
         status?.Invoke($"Java {major} 就绪");
