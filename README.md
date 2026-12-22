@@ -36,6 +36,11 @@ Xflasher 是一个从零写的 Minecraft Java 版启动器。它不是把网页�
 - 所有下载统一进队列：文件名、大小、已下载、百分比、实时速度、剩余状态
 - 支持暂停、继续、断点续传，坏文件校验失败自动删除重下
 
+**加载器**
+- Fabric / Quilt：走官方 meta 接口，选版本一键装，profile JSON 落盘后自动下依赖
+- Forge / NeoForge：调官方 installer，用装好的 Java 跑 `--installClient` 生成版本
+- 装完自动出现在版本列表，和原版一样点启动
+
 **模组**
 - Modrinth 在线搜索，按当前版本和加载器自动筛选，安装时连带装必装前置
 - 本地 jar 导入，一键启用 / 禁用 / 删除
@@ -58,8 +63,8 @@ Xflasher 是一个从零写的 Minecraft Java 版启动器。它不是把网页�
 
 到 [Releases](../../releases) 下载：
 
-- `Xflasher-Setup-1.0.0.exe` —— 安装版，带开始菜单与桌面快捷方式
-- `Xflasher-portable-1.0.0.zip` —— 免安装，解压双击 `Xflasher.exe`
+- `Xflasher-Setup-1.0.1.exe` —— 安装版，带开始菜单与桌面快捷方式
+- `Xflasher-portable-1.0.1.zip` —— 免安装，解压双击 `Xflasher.exe`
 
 数据目录：`%APPDATA%\.xflasher`（游戏、Java、模组、日志、配置都在这里，卸载不删档）
 

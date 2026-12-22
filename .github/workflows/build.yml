@@ -27,10 +27,16 @@ jobs:
 
       - name: Engine self-test (manifest + real download + real Java install)
         shell: pwsh
-        run: dotnet run --project tools/selftest/SelfTest.csproj -c Release -- --java
+        run: dotnet run --project tools/selftest/SelfTest.csproj -c Release -- --java --loaders
 
       - name: Install Inno Setup
         run: choco install innosetup --no-progress -y
+
+      - name: Show Inno Setup version
+        shell: pwsh
+        run: |
+          $f = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          (Get-Item $f).VersionInfo | Format-List FileVersion,ProductVersion
 
       - name: Build installer
         shell: pwsh
@@ -42,7 +48,7 @@ jobs:
       - name: Build portable zip
         shell: pwsh
         run: |
-          Compress-Archive -Path publish\* -DestinationPath dist\Xflasher-portable-1.0.0.zip -Force
+          Compress-Archive -Path publish\* -DestinationPath dist\Xflasher-portable-1.0.1.zip -Force
           Get-ChildItem dist
 
       - name: Upload artifacts
@@ -60,5 +66,5 @@ jobs:
           prerelease: false
           generate_release_notes: true
           files: |
-            dist/Xflasher-Setup-1.0.0.exe
-            dist/Xflasher-portable-1.0.0.zip
+            dist/Xflasher-Setup-1.0.1.exe
+            dist/Xflasher-portable-1.0.1.zip

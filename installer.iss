@@ -1,5 +1,5 @@
-#define MyAppName "Xflasher"
-#define MyAppVersion "1.0.0"
+﻿#define MyAppName "Xflasher"
+#define MyAppVersion "1.0.1"
 #define MyAppPublisher "MOUSTACHE Studios"
 #define MyAppURL "https://github.com/hhshhs0222/Xflasher"
 #define MyAppExeName "Xflasher.exe"
@@ -30,7 +30,7 @@ DisableProgramGroupPage=yes
 PrivilegesRequired=admin
 
 [Languages]
-Name: "en"; MessagesFile: "compiler:Default.isl"
+Name: "chinesesimp"; MessagesFile: "Languages\ChineseSimplified.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "创建桌面快捷方式"; GroupDescription: "附加任务："; Flags: unchecked

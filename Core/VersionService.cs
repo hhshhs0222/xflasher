@@ -267,6 +267,26 @@ public class VersionService
         return candidates.FirstOrDefault(File.Exists) ?? candidates[0];
     }
 
+    private static int ResolveJavaMajorSync(VersionJson vj)
+    {
+        if (vj?.JavaVersion?.MajorVersion > 0) return vj.JavaVersion.MajorVersion;
+        var parent = vj?.InheritsFrom;
+        int guard = 0;
+        while (!string.IsNullOrEmpty(parent) && guard++ < 5)
+        {
+            var pj = Path.Combine(Paths.VersionsDir, parent, parent + ".json");
+            if (!File.Exists(pj)) break;
+            try
+            {
+                var pv = JsonSerializer.Deserialize<VersionJson>(File.ReadAllText(pj), JsonOpts.Default);
+                if (pv?.JavaVersion?.MajorVersion > 0) return pv.JavaVersion.MajorVersion;
+                parent = pv?.InheritsFrom;
+            }
+            catch { break; }
+        }
+        return JavaManager.GuessMajor(vj?.Id ?? "");
+    }
+
     public List<InstalledVersion> ScanInstalled()    {
         var list = new List<InstalledVersion>();
         if (!Directory.Exists(Paths.VersionsDir)) return list;
@@ -290,7 +310,7 @@ public class VersionService
                     Dir = dir,
                     ClientJar = Path.Combine(dir, id + ".jar"),
                     NativesDir = Path.Combine(dir, "natives"),
-                    JavaMajor = vj.JavaVersion?.MajorVersion ?? 0,
+                    JavaMajor = ResolveJavaMajorSync(vj),
                     InstallTime = new FileInfo(jf).LastWriteTimeUtc.Ticks,
                     LoaderText = loader
                 });

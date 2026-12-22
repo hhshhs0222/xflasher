@@ -24,6 +24,7 @@ public partial class MainWindow : Window
     private readonly JavaManager _java = new();
     private readonly ModsManager _mods = new();
     private readonly ModrinthClient _modrinth = new();
+    private readonly LoaderService _loaders = new();
     private readonly GameLauncher _launcher = new();
     private readonly DispatcherTimer _tick;
 
@@ -209,6 +210,11 @@ public partial class MainWindow : Window
             UpdateHomeVersionInfo();
         }
 
+        var keepBase = BaseVersionCombo.SelectedItem as string;
+        BaseVersionCombo.ItemsSource = ids;
+        if (!string.IsNullOrEmpty(keepBase) && ids.Contains(keepBase)) BaseVersionCombo.SelectedItem = keepBase;
+        else if (ids.Count > 0) BaseVersionCombo.SelectedIndex = 0;
+
         if (HomeVersionCombo.Items.Count > 0 && HomeVersionCombo.SelectedItem == null)
             HomeVersionCombo.SelectedIndex = 0;
     }
@@ -345,7 +351,80 @@ public partial class MainWindow : Window
     private void BtnPauseAll_Click(object sender, RoutedEventArgs e) => _queue.PauseAll();
     private void BtnClearFinished_Click(object sender, RoutedEventArgs e) => _queue.ClearFinished();
 
+
+    // ================= 加载器 =================
+
+    private string SelectedLoaderType => (LoaderTypeCombo.SelectedItem as ComboBoxItem)?.Content?.ToString() switch
+    {
+        "Quilt" => "quilt",
+        "Forge" => "forge",
+        "NeoForge" => "neoforge",
+        _ => "fabric"
+    };
+
+    private async void BtnLoaderVersions_Click(object sender, RoutedEventArgs e)
+    {
+        if (BaseVersionCombo.SelectedItem is not string baseId)
+        {
+            LoaderStatus.Text = "先选一个已经装好的基础版本";
+            return;
+        }
+        LoaderStatus.Text = $"正在拉取 {SelectedLoaderType} 的版本列表…";
+        try
+        {
+            var list = await _loaders.GetVersionsAsync(SelectedLoaderType, GameVersionOf(baseId));
+            LoaderVersionCombo.ItemsSource = list;
+            if (list.Count > 0) LoaderVersionCombo.SelectedIndex = 0;
+            LoaderStatus.Text = list.Count == 0
+                ? $"没有找到适配 {baseId} 的 {SelectedLoaderType} 版本"
+                : $"找到 {list.Count} 个版本，最新 {list[0]}";
+        }
+        catch (Exception ex)
+        {
+            LoaderStatus.Text = "拉取失败：" + ex.Message;
+        }
+    }
+
+    private async void BtnInstallLoader_Click(object sender, RoutedEventArgs e)
+    {
+        if (BaseVersionCombo.SelectedItem is not string baseId) { LoaderStatus.Text = "先选基础版本"; return; }
+        if (LoaderVersionCombo.SelectedItem is not string loaderVer) { LoaderStatus.Text = "先拉取并选一个加载器版本"; return; }
+
+        var type = SelectedLoaderType;
+        var game = GameVersionOf(baseId);
+        LoaderStatus.Text = $"开始安装 {type} {loaderVer}…";
+        try
+        {
+            InstalledVersion v;
+            if (type is "fabric" or "quilt")
+            {
+                v = await _loaders.InstallProfileLoaderAsync(type, game, loaderVer, _queue,
+                    s => Dispatcher.Invoke(() => LoaderStatus.Text = s));
+            }
+            else
+            {
+                var major = _installed.FirstOrDefault(x => x.Id == baseId)?.JavaMajor ?? 17;
+                var javaExe = await _java.EnsureJavaAsync(major, _queue,
+                    s => Dispatcher.Invoke(() => LoaderStatus.Text = s));
+                v = await _loaders.InstallInstallerAsync(type, game, loaderVer, _queue,
+                    s => Dispatcher.Invoke(() => LoaderStatus.Text = s), javaExe);
+            }
+
+            RefreshInstalled();
+            if (HomeVersionCombo.ItemsSource is List<string> ids && ids.Contains(v.Id))
+                HomeVersionCombo.SelectedItem = v.Id;
+            LoaderStatus.Text = $"装好了：{v.Id}，可以带模组启动了";
+            NavDownloads.IsChecked = true;
+        }
+        catch (Exception ex)
+        {
+            LoaderStatus.Text = "安装失败：" + ex.Message;
+            MessageBox.Show(this, "加载器安装失败：" + ex.Message, "Xflasher", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
     // ================= 模组 =================
+
 
     private void ModsVersionCombo_SelectionChanged(object sender, SelectionChangedEventArgs e) => RefreshModsLocal();
 

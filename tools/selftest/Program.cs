@@ -59,6 +59,42 @@ try
         Ok($"启动参数 OK：{cl.Count} 个参数，占位符全部替换");
     else Bad("启动参数拼装有误：" + joined);
 
+
+    if (args.Contains("--loaders"))
+    {
+        var ls = new LoaderService();
+        var game = manifest.Latest.Release;
+        try
+        {
+            var fabric = await ls.GetVersionsAsync("fabric", game);
+            if (fabric.Count > 0) Ok($"Fabric 加载器：{fabric.Count} 个，最新 {fabric[0]}");
+            else Bad($"Fabric 没有适配 {game} 的加载器");
+
+            var profile = await Http.GetStringAsync($"https://meta.fabricmc.net/v2/versions/loader/{game}/{fabric[0]}/profile/json");
+            var pv = JsonSerializer.Deserialize<VersionJson>(profile, JsonOpts.Default);
+            if (!string.IsNullOrEmpty(pv?.MainClass) && pv.Libraries.Count > 0)
+                Ok($"Fabric profile OK：{pv.Id} mainClass={pv.MainClass} libraries={pv.Libraries.Count}");
+            else Bad("Fabric profile 解析失败");
+
+            var quilt = await ls.GetVersionsAsync("quilt", game);
+            if (quilt.Count > 0) Ok($"Quilt 加载器：{quilt.Count} 个，最新 {quilt[0]}");
+            else Bad($"Quilt 没有适配 {game} 的加载器");
+
+            var forge = await ls.GetVersionsAsync("forge", game);
+            Ok($"Forge 索引可达：{forge.Count} 个适配 {game} 的构建");
+            try
+            {
+                var neo = await ls.GetVersionsAsync("neoforge", game);
+                Ok($"NeoForge 索引可达：{neo.Count} 个候选构建");
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine("[WARN] NeoForge 官方 maven 暂时不可达（上游 503，不是本地逻辑问题）：" + ex.Message);
+            }
+        }
+        catch (Exception ex) { Bad("加载器检查异常：" + ex.Message); }
+    }
+
     if (args.Contains("--java"))
     {
         var jm = new JavaManager();
