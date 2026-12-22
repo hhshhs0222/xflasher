@@ -27,10 +27,9 @@ jobs:
       - name: Self-check (real manifest + real Java download)
         shell: pwsh
         run: |
-          & .\publish\Xflasher.exe --selfcheck
-          $code = $LASTEXITCODE
+          $p = Start-Process -FilePath ".\publish\Xflasher.exe" -ArgumentList "--selfcheck" -Wait -PassThru -NoNewWindow
           if (Test-Path .\publish\selfcheck.txt) { Get-Content .\publish\selfcheck.txt }
-          if ($code -ne 0) { throw "self-check failed with exit code $code" }
+          if ($p.ExitCode -ne 0) { throw "self-check failed with exit code $($p.ExitCode)" }
 
       - name: Install Inno Setup
         run: choco install innosetup --no-progress -y
