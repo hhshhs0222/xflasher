@@ -216,8 +216,58 @@ public class VersionService
         return $"{group}/{artifact}/{version}/{artifact}-{version}{classifier}.jar";
     }
 
-    public List<InstalledVersion> ScanInstalled()
+    /// <summary>启动时按磁盘实际存在的文件重建 classpath（不能信安装时算的结果，可能还没落盘）。</summary>
+    public static List<string> ResolveClasspath(InstalledVersion v)
     {
+        var chain = new List<VersionJson>();
+        var cur = v.Json;
+        chain.Add(cur);
+        var parentId = cur?.InheritsFrom;
+        while (!string.IsNullOrEmpty(parentId))
+        {
+            var pj = Path.Combine(Paths.VersionsDir, parentId, parentId + ".json");
+            if (!File.Exists(pj)) break;
+            var pv = JsonSerializer.Deserialize<VersionJson>(File.ReadAllText(pj), JsonOpts.Default);
+            chain.Insert(0, pv);
+            parentId = pv.InheritsFrom;
+        }
+
+        var result = new List<string>();
+        foreach (var vj in chain)
+        {
+            foreach (var lib in vj.Libraries.Where(l => IsAllowed(l.Rules)))
+            {
+                var rel = !string.IsNullOrEmpty(lib.Downloads?.Artifact?.Path)
+                    ? lib.Downloads.Artifact.Path
+                    : MavenToPath(lib.Name);
+                if (string.IsNullOrEmpty(rel)) continue;
+                var p = Path.Combine(Paths.LibrariesDir, rel.Replace('/', Path.DirectorySeparatorChar));
+                if (File.Exists(p)) result.Add(p);
+            }
+        }
+        return result.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    /// <summary>找真正存在的 client.jar（加载器版本的 jar 在父版目录里）。</summary>
+    public static string ResolveClientJar(InstalledVersion v)
+    {
+        var id = v.Id;
+        var candidates = new List<string>
+        {
+            Path.Combine(Paths.VersionsDir, id, id + ".jar")
+        };
+        var parent = v.Json?.InheritsFrom;
+        while (!string.IsNullOrEmpty(parent))
+        {
+            candidates.Add(Path.Combine(Paths.VersionsDir, parent, parent + ".jar"));
+            var pj = Path.Combine(Paths.VersionsDir, parent, parent + ".json");
+            if (!File.Exists(pj)) break;
+            parent = JsonSerializer.Deserialize<VersionJson>(File.ReadAllText(pj), JsonOpts.Default)?.InheritsFrom;
+        }
+        return candidates.FirstOrDefault(File.Exists) ?? candidates[0];
+    }
+
+    public List<InstalledVersion> ScanInstalled()    {
         var list = new List<InstalledVersion>();
         if (!Directory.Exists(Paths.VersionsDir)) return list;
         foreach (var dir in Directory.GetDirectories(Paths.VersionsDir))

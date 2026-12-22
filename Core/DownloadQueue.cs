@@ -101,6 +101,11 @@ public class DownloadQueue
     private static Task<DownloadItem> WaitAsync(DownloadItem item)
     {
         var tcs = new TaskCompletionSource<DownloadItem>(TaskCreationOptions.RunContinuationsAsynchronously);
+        if (item.State == DownloadState.Done || item.State == DownloadState.Failed)
+        {
+            tcs.TrySetResult(item);
+            return tcs.Task;
+        }
         PropertyChangedEventHandler h = null;
         h = (s, e) =>
         {

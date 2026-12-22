@@ -15,7 +15,11 @@ public class GameLauncher
     {
         var vj = v.Json;
         var natives = string.IsNullOrEmpty(v.NativesDir) ? v.Dir : v.NativesDir;
-        var cp = string.Join(";", v.Classpath.Append(v.ClientJar)
+        var clientJar = VersionService.ResolveClientJar(v);
+        var libs = VersionService.ResolveClasspath(v);
+        if (libs.Count == 0)
+            throw new Exception("这个版本的依赖文件不完整（libraries 是空的），去“版本管理”重新安装一次");
+        var cp = string.Join(";", libs.Append(clientJar)
             .Where(p => !string.IsNullOrEmpty(p)).Distinct(StringComparer.OrdinalIgnoreCase));
 
         var subs = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
