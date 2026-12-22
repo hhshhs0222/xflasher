@@ -1,0 +1,67 @@
+name: build
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ 'v*' ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Publish single-file exe
+        run: dotnet publish Xflasher.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o publish
+
+      - name: Self-check (real manifest + real Java download)
+        shell: pwsh
+        run: |
+          & .\publish\Xflasher.exe --selfcheck
+          $code = $LASTEXITCODE
+          if (Test-Path .\publish\selfcheck.txt) { Get-Content .\publish\selfcheck.txt }
+          if ($code -ne 0) { throw "self-check failed with exit code $code" }
+
+      - name: Install Inno Setup
+        run: choco install innosetup --no-progress -y
+
+      - name: Build installer
+        shell: pwsh
+        run: |
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          & $iscc "installer.iss"
+          Get-ChildItem dist
+
+      - name: Build portable zip
+        shell: pwsh
+        run: |
+          Compress-Archive -Path publish\* -DestinationPath dist\Xflasher-portable-1.0.0.zip -Force
+          Get-ChildItem dist
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: Xflasher-windows-x64
+          path: dist/*
+
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: Xflasher ${{ github.ref_name }}
+          draft: false
+          prerelease: false
+          generate_release_notes: true
+          files: |
+            dist/Xflasher-Setup-1.0.0.exe
+            dist/Xflasher-portable-1.0.0.zip
