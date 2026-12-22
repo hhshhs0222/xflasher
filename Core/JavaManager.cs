@@ -72,10 +72,11 @@ public class JavaManager
 
         foreach (var root in roots.Where(Directory.Exists))
         {
-            IEnumerable<string> dirs;
-            try { dirs = Directory.GetDirectories(root, "*", SearchOption.AllDirectories); }
-            catch { continue; }
-            foreach (var d in dirs.Take(200))
+            // 只看根目录和它的一级子目录，绝不递归扫 Program Files（那里有几十万个文件，扫一次能卡几分钟）
+            var candidates = new List<string> { root };
+            try { candidates.AddRange(Directory.GetDirectories(root)); }
+            catch { }
+            foreach (var d in candidates.Take(40))
             {
                 var exe = Path.Combine(d, "bin", "javaw.exe");
                 if (!File.Exists(exe)) continue;
@@ -165,7 +166,7 @@ public class JavaManager
 
         var javaw = Path.Combine(baseDir, "bin", "javaw.exe");
         var java = Path.Combine(baseDir, "bin", "java.exe");
-        for (int i = 0; i < 120 && !File.Exists(java); i++) await Task.Delay(500);
+        for (int i = 0; i < 360 && !File.Exists(java); i++) await Task.Delay(500);
         if (!File.Exists(java)) throw new InvalidOperationException("Java 解包未完成或下载失败");
 
         status?.Invoke($"Java {major} 就绪");

@@ -14,6 +14,13 @@ public partial class App : Application
 
         if (e.Args.Any(a => a.Equals("--selfcheck", StringComparison.OrdinalIgnoreCase)))
         {
+            // 看门狗：CI 里绝不允许无限挂住
+            _ = Task.Run(async () =>
+            {
+                await Task.Delay(TimeSpan.FromMinutes(8));
+                try { File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "selfcheck-timeout.txt"), "selfcheck timeout"); } catch { }
+                Environment.Exit(4);
+            });
             _ = RunSelfCheckAsync();
             return;
         }
