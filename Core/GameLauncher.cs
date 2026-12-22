@@ -17,6 +17,7 @@ public class GameLauncher
         var natives = string.IsNullOrEmpty(v.NativesDir) ? v.Dir : v.NativesDir;
         var clientJar = VersionService.ResolveClientJar(v);
         var libs = VersionService.ResolveClasspath(v);
+        if (libs.Count == 0) libs = v.Classpath ?? new List<string>();
         if (libs.Count == 0)
             throw new Exception("这个版本的依赖文件不完整（libraries 是空的），去“版本管理”重新安装一次");
         var cp = string.Join(";", libs.Append(clientJar)

@@ -4,20 +4,8 @@ using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Runtime.CompilerServices;
-using System.Windows;
 
 namespace Xflasher.Core;
-
-public static class Ui
-{
-    public static void Do(Action a)
-    {
-        var d = Application.Current?.Dispatcher;
-        if (d == null) { a(); return; }
-        if (d.CheckAccess()) a();
-        else d.BeginInvoke(a);
-    }
-}
 
 public enum DownloadState { Pending, Running, Paused, Done, Failed }
 
@@ -64,7 +52,7 @@ public class DownloadItem : INotifyPropertyChanged
     {
         var h = PropertyChanged;
         if (h == null) return;
-        Ui.Do(() => h(this, new PropertyChangedEventArgs(n)));
+        Dispatch.Do(() => h(this, new PropertyChangedEventArgs(n)));
     }
 
     public void Pause()
@@ -87,7 +75,7 @@ public class DownloadQueue
     public DownloadItem Enqueue(string name, string url, string dest, string sha1 = null, long size = 0)
     {
         var item = new DownloadItem { Name = name, Url = url, Dest = dest, Sha1 = sha1, Total = size };
-        Ui.Do(() => Items.Insert(0, item));
+        Dispatch.Do(() => Items.Insert(0, item));
         _ = RunAsync(item);
         return item;
     }
@@ -280,7 +268,7 @@ public class DownloadQueue
 
     public void ClearFinished()
     {
-        Ui.Do(() =>
+        Dispatch.Do(() =>
         {
             for (int i = Items.Count - 1; i >= 0; i--)
                 if (Items[i].State == DownloadState.Done) Items.RemoveAt(i);

@@ -12,6 +12,13 @@ public partial class App : Application
         base.OnStartup(e);
         Paths.EnsureAll();
 
+        Dispatch.Handler = a =>
+        {
+            var d = Application.Current?.Dispatcher;
+            if (d == null || d.CheckAccess()) a();
+            else d.BeginInvoke(a);
+        };
+
         if (e.Args.Any(a => a.Equals("--selfcheck", StringComparison.OrdinalIgnoreCase)))
         {
             // 看门狗：CI 里绝不允许无限挂住
