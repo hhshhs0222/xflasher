@@ -203,7 +203,14 @@ public class JavaManager
     {
         try
         {
-            var psi = new ProcessStartInfo(javaExe, "-version")
+            // javaw.exe 是 GUI 子系统，-version 不输出任何东西，必须换成 java.exe 才有输出
+            var exe = javaExe;
+            if (exe.EndsWith("javaw.exe", StringComparison.OrdinalIgnoreCase))
+            {
+                var console = Path.Combine(Path.GetDirectoryName(exe) ?? "", "java.exe");
+                if (File.Exists(console)) exe = console;
+            }
+            var psi = new ProcessStartInfo(exe, "-version")
             {
                 RedirectStandardError = true,
                 RedirectStandardOutput = true,
